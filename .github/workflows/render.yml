@@ -1,0 +1,32 @@
+name: render
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - name: Paket holen
+        run: curl -fsSL -o kit.zip https://ki-radar24.de/videokit-f081ea2d0aa0.zip && unzip -q kit.zip -d kit
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-color-emoji >/dev/null
+          mkdir -p ~/.fonts && cp kit/schriften/* ~/.fonts/ && fc-cache -f >/dev/null
+          cd kit && npm i --no-save playwright@1.63.0 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - name: Videos rendern
+        run: |
+          cd kit && mkdir -p aus
+          for n in $(python3 -c "import json; print(' '.join(json.load(open('jobs.json'))[${{ matrix.teil }}]))"); do
+            VORLAGE=vorlage3.html node bilder.js daten/$n/video.json daten/$n/zeit.json logo.png - aus/$n.mp4 aus/$n.jpg
+            echo "fertig $n"
+          done
+      - name: Ergebnis speichern
+        run: |
+          cd kit/aus && git init -q && git checkout -q -b ergebnis-${{ matrix.teil }}
+          git -c user.name=render -c user.email=render@ki-radar24.de add .
+          git -c user.name=render -c user.email=render@ki-radar24.de commit -qm "teil ${{ matrix.teil }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ergebnis-${{ matrix.teil }}
